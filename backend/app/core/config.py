@@ -24,6 +24,8 @@ class Settings:
     crawler_max_duration_seconds: float = 120.0
     openai_api_key: str = ""
     openai_model: str = "gpt-4.1-mini"
+    # Model-written suggested actions for each finding. Off by default: reports list findings only.
+    suggested_actions: bool = False
     public_base_url: str = ""
     # Weekly email summary. EMAIL_PROVIDER is "resend" (HTTPS API), "smtp", or empty to turn email off.
     email_provider: str = ""
@@ -60,6 +62,7 @@ class Settings:
             crawler_max_duration_seconds=float(os.getenv("CRAWLER_MAX_DURATION_SECONDS", "120")),
             openai_api_key=os.getenv("OPENAI_API_KEY", ""),
             openai_model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
+            suggested_actions=os.getenv("SUGGESTED_ACTIONS", "false").strip().casefold() in {"1", "true", "yes", "on"},
             public_base_url=os.getenv("PUBLIC_BASE_URL", "").rstrip("/"),
             email_provider=os.getenv("EMAIL_PROVIDER", "").strip().casefold(),
             email_from=os.getenv("EMAIL_FROM", "").strip(),

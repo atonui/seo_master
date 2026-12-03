@@ -29,4 +29,4 @@ Vite proxies `/api` calls to the local FastAPI server on port 8000.
 
 ## Deployment
 
-See [the private Railway deployment guide](docs/setup/deployment.md) and [the report validation checklist](docs/setup/report-validation.md). Production requires a PostgreSQL URL, Google OAuth secrets, an OpenAI API key, and an owner email.
+See [the private Railway deployment guide](docs/setup/deployment.md) and [the report validation checklist](docs/setup/report-validation.md). Production requires a PostgreSQL URL, Google OAuth secrets, and an owner email. An OpenAI API key is needed for the chat and for optional suggested actions.

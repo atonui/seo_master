@@ -1,4 +1,5 @@
 import logging
+import sys
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -52,6 +53,7 @@ def run_weekly_report() -> int:
             logger.info("Weekly report %s saved with %d findings", report.id, report.finding_count)
         else:
             logger.warning("Weekly report %s saved as %s: %s", report.id, report.status, report.warning)
+        _log_findings(report)
     except (ReportRunError, ValueError) as exc:
         db.rollback()
         logger.error("Weekly report for %s to %s failed: %s", start, end, exc)
@@ -66,6 +68,12 @@ def run_weekly_report() -> int:
     finally:
         db.close()
     return 0 if _notify(settings, lambda: weekly_summary_email(report, settings.app_name, settings.public_base_url)) else 1
+
+
+def _log_findings(report) -> None:
+    findings = getattr(report, "findings", None) or []
+    for index, finding in enumerate(findings, start=1):
+        logger.info("Finding %d/%d [%s] %s: %s", index, len(findings), finding.code, finding.title, finding.summary)
 
 
 def _notify(settings: Settings, build: Callable[[], Email]) -> bool:
@@ -83,6 +91,11 @@ def _notify(settings: Settings, build: Callable[[], Email]) -> bool:
     return True
 
 
+def configure_logging() -> None:
+    # Railway marks everything written to stderr as an error, so routine progress goes to stdout.
+    logging.basicConfig(level=logging.INFO, stream=sys.stdout, format="%(asctime)s %(levelname)s %(name)s: %(message)s", force=True)
+
+
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    configure_logging()
     raise SystemExit(run_weekly_report())

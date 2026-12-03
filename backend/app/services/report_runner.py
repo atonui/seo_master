@@ -3,6 +3,8 @@ from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
+
 from app.connectors.ga4 import query_ga4
 from app.connectors.google_auth import GoogleApiClient, GoogleApiError
 from app.connectors.search_console import query_search_performance
@@ -127,19 +129,25 @@ def run_report(db: Session, start_date: date | None = None, end_date: date | Non
     # Period-over-period findings are only safe when neither period is missing data.
     previous_for_analysis = search_previous if search_current_complete and search_previous_complete else None
     findings = analyze_report(search_current, ga_current, crawl or _empty_crawl(), reporting, previous_search_rows=previous_for_analysis)
-    try:
-        recommendations = generate_recommendations(findings)
-    except Exception as exc:
-        logger.warning("Recommendation generation failed for %d findings", len(findings), exc_info=True)
-        recommendations = []
-        warnings.append(f"Recommendation generation is unavailable ({type(exc).__name__}).")
-    else:
-        if len(recommendations) < len(findings):
-            warnings.append(f"Suggested actions are missing for {len(findings) - len(recommendations)} of {len(findings)} findings.")
+    recommendations: list[Recommendation] = []
+    if get_settings().suggested_actions and findings:
+        recommendations = _suggested_actions(findings, warnings)
     unique_warnings = list(dict.fromkeys(warnings))
     funnel = map_funnel_events(ga_current, reporting, complete=ga_current_complete) if reporting.ga4_property_id else map_funnel_events([], reporting)
     row = _persist(db, start_date, end_date, "partial" if unique_warnings else "ready", metrics, comparison, findings, recommendations, timestamps, "; ".join(unique_warnings) or None, funnel)
     return report_detail(row)
+
+
+def _suggested_actions(findings: list[Finding], warnings: list[str]) -> list[Recommendation]:
+    try:
+        recommendations = generate_recommendations(findings)
+    except Exception as exc:
+        logger.warning("Recommendation generation failed for %d findings", len(findings), exc_info=True)
+        warnings.append(f"Suggested actions are unavailable ({type(exc).__name__}).")
+        return []
+    if len(recommendations) < len(findings):
+        warnings.append(f"Suggested actions are missing for {len(findings) - len(recommendations)} of {len(findings)} findings.")
+    return recommendations
 
 
 def _empty_crawl():

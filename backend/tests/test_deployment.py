@@ -22,7 +22,7 @@ def test_valid_production_configuration_passes_and_cron_matches_eat_thursday_mor
     assert RAILWAY_WEEKLY_CRON_UTC == "0 5 * * 4"
 
 
-@pytest.mark.parametrize("field", ["owner_email", "session_signing_key", "token_encryption_key", "google_client_id", "google_client_secret", "google_redirect_uri", "openai_api_key", "public_base_url"])
+@pytest.mark.parametrize("field", ["owner_email", "session_signing_key", "token_encryption_key", "google_client_id", "google_client_secret", "google_redirect_uri", "public_base_url"])
 def test_missing_production_secret_is_rejected(field):
     with pytest.raises(RuntimeError, match="Missing required production settings"):
         validate_production_settings(production_settings(**{field: ""}))
@@ -48,3 +48,9 @@ def test_incomplete_email_settings_stop_production_startup():
 
 def test_complete_email_settings_pass():
     validate_production_settings(production_settings(email_provider="resend", email_from="Reports <reports@example.com>", resend_api_key="re_test"))
+
+
+def test_openai_key_is_only_required_when_suggested_actions_are_on():
+    validate_production_settings(production_settings(openai_api_key=""))
+    with pytest.raises(RuntimeError, match="OPENAI_API_KEY"):
+        validate_production_settings(production_settings(openai_api_key="", suggested_actions=True))
