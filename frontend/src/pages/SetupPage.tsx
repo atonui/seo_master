@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
-import type { GoogleStatus, PropertyList, ReportingSettings } from "../api/types";
+import type { EmailSettings, GoogleStatus, PropertyList, ReportingSettings } from "../api/types";
 import { ConnectionStatus } from "../components/ConnectionStatus";
 
 export function SetupPage({ status, onRefresh, onReport }: { status: GoogleStatus | null; onRefresh: () => void; onReport: () => void }) {
@@ -43,6 +43,27 @@ export function SetupPage({ status, onRefresh, onReport }: { status: GoogleStatu
       {saved && <p role="status" className="success">Settings saved.</p>}
       <div className="button-row"><button className="button-primary" onClick={save} disabled={busy}>Save settings</button><button className="button-secondary" onClick={onReport}>Open reports</button></div>
     </section>}
+    {status?.connected && <EmailPanel />}
     {error && <p role="alert" className="error-box">{error}</p>}
   </div>;
+}
+
+function EmailPanel() {
+  const [email, setEmail] = useState<EmailSettings | null>(null);
+  const [sending, setSending] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => { api.emailSettings().then(setEmail).catch((e: Error) => setResult({ ok: false, text: e.message })); }, []);
+  async function sendTest() {
+    setSending(true); setResult(null);
+    try { await api.sendTestEmail(); setResult({ ok: true, text: `Test email sent to ${email?.recipient}. Check that inbox, including spam.` }); }
+    catch (e) { setResult({ ok: false, text: (e as Error).message }); }
+    finally { setSending(false); }
+  }
+  return <section className="panel"><h2>Weekly email</h2>
+    {email === null ? <p>Checking email settings…</p> : email.enabled
+      ? <><p>The weekly summary, and an alert if a weekly run fails, are sent to <strong>{email.recipient}</strong>.</p>
+          <div className="button-row"><button className="button-secondary" onClick={sendTest} disabled={sending}>{sending ? "Sending…" : "Send test email"}</button></div></>
+      : <p>Email is off. Set <code>EMAIL_PROVIDER</code> and its settings on the server to receive the weekly summary by email.</p>}
+    {result && <p role={result.ok ? "status" : "alert"} className={result.ok ? "success" : "error-box"}>{result.text}</p>}
+  </section>;
 }

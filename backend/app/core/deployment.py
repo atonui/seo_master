@@ -23,6 +23,10 @@ def validate_production_settings(config: Settings) -> None:
         missing.append("PUBLIC_BASE_URL")
     if missing:
         raise RuntimeError("Missing required production settings: " + ", ".join(missing))
+    from app.services.email_sender import email_configuration_problems
+    email_problems = email_configuration_problems(config)
+    if email_problems:
+        raise RuntimeError("Email settings are incomplete: " + "; ".join(email_problems))
     parsed = urlsplit(config.public_base_url)
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment or parsed.port is not None:
         raise RuntimeError("PUBLIC_BASE_URL must be an HTTPS origin without a path")

@@ -83,3 +83,37 @@ def test_same_type_findings_are_tied_to_each_query(monkeypatch):
     monkeypatch.setattr(recommendation_generator, "OpenAI", lambda **kwargs: MockClient())
     results = recommendation_generator.generate_recommendations([first, second])
     assert [result.finding.evidence[0].label for result in results] == ["used tractor parts", "alternator parts"]
+
+
+def _mock_model(monkeypatch, drafts):
+    class Responses:
+        def parse(self, **kwargs):
+            return type("Response", (), {"output_parsed": RecommendationBatch(recommendations=drafts)})()
+    class MockClient:
+        responses = Responses()
+    monkeypatch.setattr(recommendation_generator, "get_settings", lambda: Settings(openai_api_key="test-key"))
+    monkeypatch.setattr(recommendation_generator, "OpenAI", lambda **kwargs: MockClient())
+
+
+def _two_findings():
+    first = finding()
+    second = first.model_copy(update={"evidence": [first.evidence[0].model_copy(update={"id": "gsc:q2:impressions", "label": "alternator parts"})]})
+    return first, second
+
+
+def _draft(evidence_id, action):
+    return RecommendationDraft(finding_code="search_low_ctr", evidence_ids=[evidence_id], suggested_action=action, measurement="CTR", confidence="low", limitations=[])
+
+
+def test_valid_recommendations_survive_an_invalid_draft(monkeypatch):
+    first, second = _two_findings()
+    _mock_model(monkeypatch, [_draft("invented", "Bad."), _draft("gsc:q2:impressions", "Review the second snippet.")])
+    results = recommendation_generator.generate_recommendations([first, second])
+    assert [result.suggested_action for result in results] == ["Review the second snippet."]
+
+
+def test_only_the_first_recommendation_per_finding_is_kept_in_finding_order(monkeypatch):
+    first, second = _two_findings()
+    _mock_model(monkeypatch, [_draft("gsc:q2:impressions", "Second."), _draft("gsc:q1:impressions", "First."), _draft("gsc:q1:impressions", "Duplicate.")])
+    results = recommendation_generator.generate_recommendations([first, second])
+    assert [result.suggested_action for result in results] == ["First.", "Second."]

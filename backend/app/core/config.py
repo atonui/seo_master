@@ -25,6 +25,20 @@ class Settings:
     openai_api_key: str = ""
     openai_model: str = "gpt-4.1-mini"
     public_base_url: str = ""
+    # Weekly email summary. EMAIL_PROVIDER is "resend" (HTTPS API), "smtp", or empty to turn email off.
+    email_provider: str = ""
+    email_from: str = ""
+    email_to: str = ""
+    resend_api_key: str = ""
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_starttls: bool = True
+
+    @property
+    def email_recipient(self) -> str:
+        return self.email_to or self.owner_email
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -47,6 +61,15 @@ class Settings:
             openai_api_key=os.getenv("OPENAI_API_KEY", ""),
             openai_model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
             public_base_url=os.getenv("PUBLIC_BASE_URL", "").rstrip("/"),
+            email_provider=os.getenv("EMAIL_PROVIDER", "").strip().casefold(),
+            email_from=os.getenv("EMAIL_FROM", "").strip(),
+            email_to=os.getenv("EMAIL_TO", "").strip(),
+            resend_api_key=os.getenv("RESEND_API_KEY", ""),
+            smtp_host=os.getenv("SMTP_HOST", "").strip(),
+            smtp_port=int(os.getenv("SMTP_PORT", "587")),
+            smtp_username=os.getenv("SMTP_USERNAME", ""),
+            smtp_password=os.getenv("SMTP_PASSWORD", ""),
+            smtp_starttls=os.getenv("SMTP_STARTTLS", "true").strip().casefold() not in {"0", "false", "no"},
         )
 
 

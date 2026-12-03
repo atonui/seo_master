@@ -11,7 +11,15 @@ Create a Railway project with a PostgreSQL service and two services built from t
 
 Set the cron schedule in the service’s Settings. Do not run a second in-process scheduler. The job is idempotent for a completed week: if a ready report already exists it does nothing, and a new run replaces any earlier partial report for that week.
 
-The job logs each run to the service’s Railway logs and exits with status 1 when a report could not be produced, for example when Google authorization has expired. Check the cron service’s run history after setup, and reconnect Google in the app if a run fails.
+The job logs each run to the service’s Railway logs and exits with status 1 when a report could not be produced, for example when Google authorization has expired. With email configured, it also emails the failure and what to do about it. Check the cron service’s run history after setup, and reconnect Google in the app if a run fails.
+
+## Weekly email
+
+When `EMAIL_PROVIDER` is set, the weekly job emails a summary after each new weekly report: the headline metrics against the previous week, the top five findings with their suggested actions, and a link to the full report. A failed run sends an alert instead. No email is sent when the week already had a ready report.
+
+Railway blocks outbound SMTP on the Free, Trial and Hobby plans, so use `EMAIL_PROVIDER=resend` there; it sends over HTTPS. To set it up, create a Resend account, verify the domain you will send from, create an API key with sending access, and set `EMAIL_FROM` to an address on that domain. On a Railway Pro plan, `EMAIL_PROVIDER=smtp` works with any SMTP service.
+
+Set the email variables on both services: the weekly report service sends the email, and the web service uses them for the **Send test email** button on the Setup page. Production startup fails if `EMAIL_PROVIDER` is set but its settings are incomplete. If the job saves a report but cannot send its email, it exits with status 1 and logs the reason; the report stays in the app.
 
 ## Variables and secrets
 
@@ -30,6 +38,11 @@ Set these in Railway service variables. Share `DATABASE_URL` and the app secrets
 | `PUBLIC_BASE_URL` | Public HTTPS origin, without a path |
 | `OPENAI_API_KEY` | OpenAI API key for structured recommendations and chat |
 | `OPENAI_MODEL` | `gpt-4.1-mini` unless you intentionally configure another supported model |
+| `EMAIL_PROVIDER` | Optional. `resend` or `smtp` to email the weekly summary; leave empty to turn email off |
+| `EMAIL_FROM` | Sender, such as `Sparestracker Reports <reports@yourdomain.com>`; must be on a domain verified with your provider |
+| `EMAIL_TO` | Optional recipient; defaults to `OWNER_EMAIL` |
+| `RESEND_API_KEY` | Resend API key, when `EMAIL_PROVIDER` is `resend` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_STARTTLS` | SMTP server details, when `EMAIL_PROVIDER` is `smtp`. Port 465 uses implicit TLS; other ports use STARTTLS unless `SMTP_STARTTLS=false` |
 
 Generate a signing secret with `python -c 'import secrets; print(secrets.token_urlsafe(48))'`. Enter credentials only in Railway’s secret variable controls. Do not put them in this repository or the image.
 

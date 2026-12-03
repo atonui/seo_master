@@ -2,6 +2,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.api.auth import require_owner
+from app.core.config import Settings, get_settings
+from app.services.email_sender import EmailError, email_enabled, send_email
+from app.services.weekly_email import test_email
 from app.connectors.google_auth import GoogleApiClient, GoogleApiError
 from app.connectors.google_properties import list_google_properties
 from app.db import get_db
@@ -62,3 +65,19 @@ def put_reporting_settings(
     except ValueError as exc:
         db.rollback()
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/email")
+def get_email_settings(settings: Settings = Depends(get_settings), _: str = Depends(require_owner)) -> dict[str, object]:
+    enabled = email_enabled(settings)
+    return {"enabled": enabled, "provider": settings.email_provider or None, "recipient": settings.email_recipient if enabled else None}
+
+
+@router.post("/email/test", status_code=204)
+def send_test_email(settings: Settings = Depends(get_settings), _: str = Depends(require_owner)) -> None:
+    if not email_enabled(settings):
+        raise HTTPException(status_code=409, detail="Email is not configured. Set EMAIL_PROVIDER and its settings on the server.")
+    try:
+        send_email(settings, test_email(settings.app_name, settings.public_base_url))
+    except EmailError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc

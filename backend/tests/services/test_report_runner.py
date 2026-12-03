@@ -57,3 +57,37 @@ def test_reconnect_required_stops_before_sync(db):
     db.commit()
     with pytest.raises(report_runner.ReportRunError, match="reconnect"):
         report_runner.run_report(db, date(2026, 9, 1), date(2026, 9, 28))
+
+
+def _search_report(db, monkeypatch, previous_complete=True, recommendations=lambda findings: []):
+    from app.schemas.google import SearchRow
+    stamp = datetime.now(timezone.utc)
+    db.add(GoogleConnection(id=1, owner_email="owner@example.com", encrypted_credentials="x", search_console_site="sc-domain:sparestracker.com"))
+    db.commit()
+    monkeypatch.setattr(report_runner, "GoogleApiClient", lambda db: object())
+    def fake_query(api, site, start, end):
+        current = start == date(2026, 9, 1)
+        clicks = 40 if current else 100
+        rows = [SearchRow(date=start, query="parts", page="https://example.com/parts", clicks=clicks, impressions=1000, ctr=clicks / 1000, position=3.0)]
+        return ConnectorResult(data=rows, retrieved_at=stamp, complete=current or previous_complete)
+    monkeypatch.setattr(report_runner, "query_search_performance", fake_query)
+    monkeypatch.setattr(report_runner, "generate_recommendations", recommendations)
+    return report_runner.run_report(db, date(2026, 9, 1), date(2026, 9, 28))
+
+
+def test_declining_pages_use_the_previous_period_when_both_are_complete(db, monkeypatch):
+    detail = _search_report(db, monkeypatch)
+    assert "search_declining_page" in {finding.code for finding in detail.findings}
+
+
+def test_declining_pages_are_skipped_when_the_previous_period_is_incomplete(db, monkeypatch):
+    detail = _search_report(db, monkeypatch, previous_complete=False)
+    assert "search_declining_page" not in {finding.code for finding in detail.findings}
+    assert detail.status == "partial"
+
+
+def test_report_warns_when_some_findings_lack_suggested_actions(db, monkeypatch):
+    detail = _search_report(db, monkeypatch)
+    assert detail.finding_count >= 1
+    assert detail.status == "partial"
+    assert f"Suggested actions are missing for {detail.finding_count} of {detail.finding_count} findings." in detail.warning
