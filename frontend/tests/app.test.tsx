@@ -85,6 +85,27 @@ describe("private dashboard", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
+  it("sends a test email when email is configured", async () => {
+    vi.spyOn(api, "properties").mockResolvedValue({ search_console: [], ga4: [], warnings: [] });
+    vi.spyOn(api, "settings").mockResolvedValue({ site_url: null, search_console_site: null, ga4_property_id: null, cta_event: null, invite_submit_event: null });
+    vi.spyOn(api, "emailSettings").mockResolvedValue({ enabled: true, provider: "resend", recipient: "owner@example.com" });
+    const send = vi.spyOn(api, "sendTestEmail").mockResolvedValue(undefined);
+    render(<SetupPage status={{ connected: true, reconnect_required: false, search_console_site: null, ga4_property_id: null }} onRefresh={() => {}} onReport={() => {}} />);
+    expect(await screen.findByText("owner@example.com")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Send test email" }));
+    expect(await screen.findByText(/Test email sent to owner@example.com/)).toBeInTheDocument();
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it("explains how to turn email on when it is off", async () => {
+    vi.spyOn(api, "properties").mockResolvedValue({ search_console: [], ga4: [], warnings: [] });
+    vi.spyOn(api, "settings").mockResolvedValue({ site_url: null, search_console_site: null, ga4_property_id: null, cta_event: null, invite_submit_event: null });
+    vi.spyOn(api, "emailSettings").mockResolvedValue({ enabled: false, provider: null, recipient: null });
+    render(<SetupPage status={{ connected: true, reconnect_required: false, search_console_site: null, ga4_property_id: null }} onRefresh={() => {}} onReport={() => {}} />);
+    expect(await screen.findByText(/Email is off/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send test email" })).not.toBeInTheDocument();
+  });
+
   it("deletes a saved report and offers a Google disconnect control", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     vi.spyOn(api, "reports").mockResolvedValueOnce([reportSummary]).mockResolvedValueOnce([]);

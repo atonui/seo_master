@@ -13,3 +13,5 @@ export type Funnel = { cta_clicks: number | null; invite_submissions: number | n
 export type ReportSummary = { id: string; created_at: string; date_range: string; status: "ready" | "partial"; finding_count: number; source_timestamps: Record<string, string>; warning: string | null };
 export type ReportDetail = ReportSummary & { metrics: MetricPoint[]; comparison: MetricDelta[]; findings: Finding[]; recommendations: Recommendation[]; funnel: Funnel | null };
 export type ChatAnswer = { answer: string; evidence_ids: string[]; report_id: string };
+
+export type EmailSettings = { enabled: boolean; provider: string | null; recipient: string | null };

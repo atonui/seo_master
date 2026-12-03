@@ -17,7 +17,7 @@ def production_settings(**updates):
     return replace(config, **updates)
 
 
-def test_valid_production_configuration_passes_and_cron_matches_eat_monday_morning():
+def test_valid_production_configuration_passes_and_cron_matches_eat_thursday_morning():
     validate_production_settings(production_settings())
     assert RAILWAY_WEEKLY_CRON_UTC == "0 5 * * 4"
 
@@ -33,3 +33,18 @@ def test_mismatched_oauth_callback_and_non_postgres_database_are_rejected():
         validate_production_settings(production_settings(google_redirect_uri="https://other.example/api/auth/google/callback"))
     with pytest.raises(RuntimeError, match="PostgreSQL"):
         validate_production_settings(production_settings(database_url="sqlite:///./app.db"))
+
+
+def test_email_is_optional_in_production():
+    validate_production_settings(production_settings(email_provider=""))
+
+
+def test_incomplete_email_settings_stop_production_startup():
+    with pytest.raises(RuntimeError, match="RESEND_API_KEY"):
+        validate_production_settings(production_settings(email_provider="resend", email_from="reports@example.com"))
+    with pytest.raises(RuntimeError, match="EMAIL_PROVIDER must be one of"):
+        validate_production_settings(production_settings(email_provider="mailgun"))
+
+
+def test_complete_email_settings_pass():
+    validate_production_settings(production_settings(email_provider="resend", email_from="Reports <reports@example.com>", resend_api_key="re_test"))
