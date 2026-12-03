@@ -8,6 +8,6 @@ Before using recommendations for decisions, compare a completed sample report wi
 4. Check the website crawl issues against the page source and robots directives. The crawler is bounded and cannot reliably inspect content rendered only by JavaScript.
 5. Inspect each recommendation’s source, period, observed value, and limitations. The recommendation generator may select actions but cannot supply new evidence IDs.
 
-Search Console and GA4 may process data with a delay. Default manual reports use a three-day lag. Weekly reports cover the last completed Monday–Sunday in Nairobi time. An incomplete source marks the report partial; a sync that fails before receiving usable source data leaves saved reports untouched. Deleting a report removes that report. Disconnecting Google deletes saved reports and locally stored Google credentials.
+Search Console and GA4 may process data with a delay. Default manual reports use a three-day lag. Weekly reports cover the latest Monday–Sunday week, in Nairobi time, that ended at least three days before the run. An incomplete source marks the report partial; a sync that fails before receiving usable source data leaves saved reports untouched. Deleting a report removes that report. Disconnecting Google deletes saved reports and locally stored Google credentials.
 
 Record the validation date, selected property names, checked date ranges, source portal values, and any known mismatches here before enabling unattended report runs.

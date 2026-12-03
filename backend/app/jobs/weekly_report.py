@@ -1,3 +1,4 @@
+import logging
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -7,16 +8,23 @@ from app.db import SessionLocal
 from app.core.config import get_settings
 from app.core.deployment import validate_production_settings
 from app.models.report import SavedReport
-from app.services.report_runner import ReportRunError, run_report
+from app.services.report_runner import REPORT_DATA_LAG_DAYS, ReportRunError, run_report
 
 
 NAIROBI = ZoneInfo("Africa/Nairobi")
+logger = logging.getLogger("app.jobs.weekly_report")
 
 
 def completed_week(today: date | None = None) -> tuple[date, date]:
+    """Return the latest Monday-to-Sunday week whose data Google has finished processing.
+
+    Search Console and GA4 lag by a few days, so the week must end at least
+    REPORT_DATA_LAG_DAYS before today. Run on Monday, this picks the week before last;
+    run on Thursday or later, it picks the week that just ended.
+    """
     local_today = today or datetime.now(NAIROBI).date()
-    this_monday = local_today - timedelta(days=local_today.weekday())
-    end = this_monday - timedelta(days=1)
+    latest_complete_day = local_today - timedelta(days=REPORT_DATA_LAG_DAYS)
+    end = latest_complete_day - timedelta(days=(latest_complete_day.weekday() + 1) % 7)
     start = end - timedelta(days=6)
     return start, end
 
@@ -24,19 +32,35 @@ def completed_week(today: date | None = None) -> tuple[date, date]:
 def run_weekly_report() -> int:
     validate_production_settings(get_settings())
     db = SessionLocal()
+    start, end = completed_week()
     try:
-        start, end = completed_week()
-        existing = db.scalar(select(SavedReport).where(SavedReport.start_date == start, SavedReport.end_date == end))
-        if existing is not None and existing.status == "ready":
+        existing = db.scalars(select(SavedReport).where(SavedReport.start_date == start, SavedReport.end_date == end)).all()
+        if any(row.status == "ready" for row in existing):
+            logger.info("Weekly report for %s to %s already exists; nothing to do", start, end)
             return 0
-        run_report(db, start, end)
+        logger.info("Running weekly report for %s to %s", start, end)
+        report = run_report(db, start, end)
+        # The new report supersedes earlier partial reports for the same week.
+        for row in existing:
+            db.delete(row)
+        db.commit()
+        if report.status == "ready":
+            logger.info("Weekly report %s saved with %d findings", report.id, report.finding_count)
+        else:
+            logger.warning("Weekly report %s saved as %s: %s", report.id, report.status, report.warning)
         return 0
-    except (ReportRunError, ValueError):
+    except (ReportRunError, ValueError) as exc:
         db.rollback()
+        logger.error("Weekly report for %s to %s failed: %s", start, end, exc)
+        return 1
+    except Exception:
+        db.rollback()
+        logger.exception("Weekly report for %s to %s failed unexpectedly", start, end)
         return 1
     finally:
         db.close()
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     raise SystemExit(run_weekly_report())

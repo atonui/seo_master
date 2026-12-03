@@ -19,7 +19,7 @@ def production_settings(**updates):
 
 def test_valid_production_configuration_passes_and_cron_matches_eat_monday_morning():
     validate_production_settings(production_settings())
-    assert RAILWAY_WEEKLY_CRON_UTC == "0 5 * * 1"
+    assert RAILWAY_WEEKLY_CRON_UTC == "0 5 * * 4"
 
 
 @pytest.mark.parametrize("field", ["owner_email", "session_signing_key", "token_encryption_key", "google_client_id", "google_client_secret", "google_redirect_uri", "openai_api_key", "public_base_url"])

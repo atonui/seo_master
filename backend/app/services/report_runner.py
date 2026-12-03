@@ -1,3 +1,4 @@
+import logging
 from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -19,13 +20,18 @@ from app.services.recommendation_generator import generate_recommendations
 from app.services.analysis import analyze_report
 
 
+logger = logging.getLogger(__name__)
+
+# Search Console and GA4 keep processing data for a few days after it is collected.
+REPORT_DATA_LAG_DAYS = 3
+
+
 class ReportRunError(RuntimeError):
     pass
 
 
 def default_report_window(today: date | None = None) -> tuple[date, date]:
-    # Use a conservative three day lag for GA4 and Search Console processing.
-    end = (today or date.today()) - timedelta(days=3)
+    end = (today or date.today()) - timedelta(days=REPORT_DATA_LAG_DAYS)
     return end - timedelta(days=27), end
 
 
@@ -122,6 +128,7 @@ def run_report(db: Session, start_date: date | None = None, end_date: date | Non
     try:
         recommendations = generate_recommendations(findings)
     except Exception as exc:
+        logger.warning("Recommendation generation failed for %d findings", len(findings), exc_info=True)
         recommendations = []
         warnings.append(f"Recommendation generation is unavailable ({type(exc).__name__}).")
     unique_warnings = list(dict.fromkeys(warnings))

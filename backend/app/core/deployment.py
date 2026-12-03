@@ -12,7 +12,7 @@ REQUIRED_PRODUCTION_SECRETS = (
     "GOOGLE_REDIRECT_URI",
     "OPENAI_API_KEY",
 )
-RAILWAY_WEEKLY_CRON_UTC = "0 5 * * 1"
+RAILWAY_WEEKLY_CRON_UTC = "0 5 * * 4"
 
 
 def validate_production_settings(config: Settings) -> None:
