@@ -7,9 +7,11 @@ This app is a single-owner workspace. Google OAuth restricts access to `OWNER_EM
 Create a Railway project with a PostgreSQL service and two services built from the repository root `Dockerfile`:
 
 1. **Web** uses the Dockerfile default command, which upgrades the database to the current Alembic revision and starts FastAPI. Generate a Railway domain or attach a private custom hostname, then set `PUBLIC_BASE_URL` to its HTTPS origin.
-2. **Weekly report** uses the same image, with start command `uv run python -m app.jobs.weekly_report` and cron schedule `0 5 * * 1`. Railway cron schedules use UTC; this runs Monday at 08:00 in Nairobi. The process exits after one report run and closes the database session. citeturn14search0
+2. **Weekly report** uses the same image, with start command `uv run python -m app.jobs.weekly_report` and cron schedule `0 5 * * 4`. Railway cron schedules use UTC; this runs Thursday at 08:00 in Nairobi. The job reports on the latest Monday–Sunday week that ended at least three days earlier, because Search Console and GA4 are still processing the most recent days. On Thursday that is the week that just ended. The process exits after one report run and closes the database session.
 
-Set the cron schedule in the service’s Settings. Do not run a second in-process scheduler. The job is idempotent for a completed week.
+Set the cron schedule in the service’s Settings. Do not run a second in-process scheduler. The job is idempotent for a completed week: if a ready report already exists it does nothing, and a new run replaces any earlier partial report for that week.
+
+The job logs each run to the service’s Railway logs and exits with status 1 when a report could not be produced, for example when Google authorization has expired. Check the cron service’s run history after setup, and reconnect Google in the app if a run fails.
 
 ## Variables and secrets
 
@@ -31,7 +33,7 @@ Set these in Railway service variables. Share `DATABASE_URL` and the app secrets
 
 Generate a signing secret with `python -c 'import secrets; print(secrets.token_urlsafe(48))'`. Enter credentials only in Railway’s secret variable controls. Do not put them in this repository or the image.
 
-Configure the Google OAuth consent screen as External or Internal according to the owner account. Add the owner as a test user while the consent screen is in Testing. Add the exact callback URL as an authorized redirect URI. Before unattended weekly use, verify the OAuth app’s publishing status and refresh-token lifetime. Keep the scopes read-only.
+Configure the Google OAuth consent screen as External or Internal according to the owner account. Add the owner as a test user while the consent screen is in Testing. Add the exact callback URL as an authorized redirect URI. **While an External consent screen is in Testing, Google expires refresh tokens after seven days, so the weekly job will fail with an authorization error about a week after each reconnect.** For unattended weekly use, publish the app to Production (or use an Internal consent screen on a Google Workspace account). Keep the scopes read-only.
 
 Production startup fails early if required secrets are missing, the redirect URI does not match, the public URL is not HTTPS, or the database URL is not PostgreSQL. The default web start command applies Alembic migrations before serving requests. Health check path: `/api/health`.
 
