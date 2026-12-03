@@ -1,12 +1,15 @@
 import json
 from pathlib import Path
 
+import logging
+
 from openai import OpenAI
 
 from app.core.config import get_settings
 from app.schemas.recommendation import Finding, Recommendation, RecommendationBatch, materialize_recommendation
 
 
+logger = logging.getLogger(__name__)
 SKILL_DIR = Path(__file__).resolve().parents[1] / "skills"
 
 
@@ -32,7 +35,23 @@ def generate_recommendations(findings: list[Finding]) -> list[Recommendation]:
     batch = response.output_parsed
     if batch is None:
         raise RuntimeError("The model returned no structured recommendations")
-    results = [materialize_recommendation(draft, findings) for draft in batch.recommendations]
-    if len(results) != len(findings) or any(sum(source == item.finding for item in results) != 1 for source in findings):
-        raise ValueError("model must return exactly one recommendation per supplied finding")
-    return results
+    # Keep every valid recommendation, at most one per finding, in finding order.
+    # A draft with invalid evidence is dropped rather than discarding the whole batch.
+    by_finding: dict[int, Recommendation] = {}
+    rejected = 0
+    for draft in batch.recommendations:
+        try:
+            result = materialize_recommendation(draft, findings)
+        except ValueError:
+            rejected += 1
+            continue
+        index = next(i for i, source in enumerate(findings) if source == result.finding)
+        if index in by_finding:
+            rejected += 1
+            continue
+        by_finding[index] = result
+    if not by_finding:
+        raise ValueError("model returned no recommendation with valid finding evidence")
+    if rejected or len(by_finding) < len(findings):
+        logger.warning("Kept %d of %d recommendations; %d model drafts were rejected", len(by_finding), len(findings), rejected)
+    return [by_finding[index] for index in sorted(by_finding)]

@@ -71,6 +71,20 @@ describe("private dashboard", () => {
     expect(screen.getByText(/Google Search Console · 2026-09-01/)).toBeInTheDocument();
   });
 
+  it("collapses long evidence lists and expands them on request", () => {
+    const items = Array.from({ length: 26 }, (_, i) => ({ id: `crawl:p${i}`, metric: "missing_description", value: true, period: "crawl time", source: "Sparestracker website crawl", label: `https://example.com/p${i}` }));
+    render(<MetricEvidence items={items} />);
+    expect(screen.getAllByRole("listitem")).toHaveLength(6);
+    fireEvent.click(screen.getByRole("button", { name: "Show all 26 (20 more)" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(26);
+    expect(screen.getByRole("button", { name: "Show fewer" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("does not offer to expand short evidence lists", () => {
+    render(<MetricEvidence items={detail.findings[0].evidence} />);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
   it("deletes a saved report and offers a Google disconnect control", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     vi.spyOn(api, "reports").mockResolvedValueOnce([reportSummary]).mockResolvedValueOnce([]);

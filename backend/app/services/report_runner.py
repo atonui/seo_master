@@ -124,13 +124,18 @@ def run_report(db: Session, start_date: date | None = None, end_date: date | Non
     comparison = []
     if metrics and previous_metrics and search_current_complete and search_previous_complete and ga_current_complete and ga_previous_complete:
         comparison = compare_periods(metrics, previous_metrics)
-    findings = analyze_report(search_current, ga_current, crawl, reporting) if crawl else analyze_report(search_current, ga_current, _empty_crawl(), reporting)
+    # Period-over-period findings are only safe when neither period is missing data.
+    previous_for_analysis = search_previous if search_current_complete and search_previous_complete else None
+    findings = analyze_report(search_current, ga_current, crawl or _empty_crawl(), reporting, previous_search_rows=previous_for_analysis)
     try:
         recommendations = generate_recommendations(findings)
     except Exception as exc:
         logger.warning("Recommendation generation failed for %d findings", len(findings), exc_info=True)
         recommendations = []
         warnings.append(f"Recommendation generation is unavailable ({type(exc).__name__}).")
+    else:
+        if len(recommendations) < len(findings):
+            warnings.append(f"Suggested actions are missing for {len(findings) - len(recommendations)} of {len(findings)} findings.")
     unique_warnings = list(dict.fromkeys(warnings))
     funnel = map_funnel_events(ga_current, reporting, complete=ga_current_complete) if reporting.ga4_property_id else map_funnel_events([], reporting)
     row = _persist(db, start_date, end_date, "partial" if unique_warnings else "ready", metrics, comparison, findings, recommendations, timestamps, "; ".join(unique_warnings) or None, funnel)
