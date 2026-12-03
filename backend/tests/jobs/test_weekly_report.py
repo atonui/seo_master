@@ -130,3 +130,54 @@ def test_unexpected_error_is_logged_and_returns_failure(monkeypatch, caplog):
         assert weekly_report.run_weekly_report() == 1
     assert "failed unexpectedly" in caplog.text
     assert session.closed
+
+
+def _email_job(monkeypatch, run, send=None):
+    from app.core.config import Settings
+    sent = []
+    monkeypatch.setattr(weekly_report, "get_settings", lambda: Settings(owner_email="owner@example.com", email_provider="resend", email_from="reports@example.com", resend_api_key="re_test", public_base_url="https://growth.example.com"))
+    monkeypatch.setattr(weekly_report, "send_email", send or (lambda settings, email: sent.append(email)))
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    monkeypatch.setattr(weekly_report, "SessionLocal", lambda: Session(engine))
+    monkeypatch.setattr(weekly_report, "completed_week", lambda: (date(2026, 10, 12), date(2026, 10, 18)))
+    monkeypatch.setattr(weekly_report, "run_report", run)
+    return sent
+
+
+def _detail(session, start, end):
+    from datetime import datetime, timezone
+    from app.schemas.report import ReportDetail
+    row = SavedReport(start_date=start, end_date=end, status="ready", finding_count=0, source_timestamps={}, data={})
+    session.add(row)
+    session.commit()
+    return ReportDetail(id=row.id, created_at=datetime.now(timezone.utc), date_range=f"{start} to {end}", status="ready", finding_count=0, source_timestamps={})
+
+
+def test_successful_run_emails_the_summary(monkeypatch):
+    sent = _email_job(monkeypatch, _detail)
+    assert weekly_report.run_weekly_report() == 0
+    assert [email.subject for email in sent] == ["Sparestracker Marketing Agent: weekly report for 2026-10-12 to 2026-10-18 (0 findings)"]
+
+
+def test_failed_run_emails_an_alert(monkeypatch):
+    sent = _email_job(monkeypatch, lambda *args: (_ for _ in ()).throw(report_runner.ReportRunError("Google authorization expired; reconnect the account")))
+    assert weekly_report.run_weekly_report() == 1
+    assert "failed" in sent[0].subject and "reconnect Google" in sent[0].text
+
+
+def test_existing_ready_report_sends_nothing(monkeypatch):
+    sent = _email_job(monkeypatch, _detail)
+    assert weekly_report.run_weekly_report() == 0
+    assert weekly_report.run_weekly_report() == 0
+    assert len(sent) == 1
+
+
+def test_email_failure_keeps_the_report_and_fails_the_job(monkeypatch, caplog):
+    from app.services.email_sender import EmailError
+    def refuse(settings, email):
+        raise EmailError("The email service rejected the message (HTTP 403)")
+    _email_job(monkeypatch, _detail, send=refuse)
+    with caplog.at_level("ERROR", logger="app.jobs.weekly_report"):
+        assert weekly_report.run_weekly_report() == 1
+    assert "HTTP 403" in caplog.text

@@ -1,4 +1,4 @@
-import type { ChatAnswer, GoogleStatus, Owner, PropertyList, ReportDetail, ReportSummary, ReportingSettings } from "./types";
+import type { ChatAnswer, EmailSettings, GoogleStatus, Owner, PropertyList, ReportDetail, ReportSummary, ReportingSettings } from "./types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
@@ -23,6 +23,8 @@ export const api = {
   properties: () => request<PropertyList>("/api/connections/google/properties"),
   settings: () => request<ReportingSettings>("/api/settings/reporting"),
   saveSettings: (payload: ReportingSettings) => request<ReportingSettings>("/api/settings/reporting", { method: "PUT", body: JSON.stringify(payload) }),
+  emailSettings: () => request<EmailSettings>("/api/settings/email"),
+  sendTestEmail: () => request<void>("/api/settings/email/test", { method: "POST" }),
   reports: () => request<ReportSummary[]>("/api/reports"),
   report: (id: string) => request<ReportDetail>(`/api/reports/${encodeURIComponent(id)}`),
   runReport: (start_date?: string, end_date?: string) => request<ReportDetail>("/api/reports/run", { method: "POST", body: JSON.stringify(start_date && end_date ? { start_date, end_date } : {}) }),

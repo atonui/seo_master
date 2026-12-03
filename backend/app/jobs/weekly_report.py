@@ -1,14 +1,17 @@
 import logging
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
 from app.db import SessionLocal
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.deployment import validate_production_settings
 from app.models.report import SavedReport
+from app.services.email_sender import Email, EmailError, email_enabled, send_email
 from app.services.report_runner import REPORT_DATA_LAG_DAYS, ReportRunError, run_report
+from app.services.weekly_email import weekly_failure_email, weekly_summary_email
 
 
 NAIROBI = ZoneInfo("Africa/Nairobi")
@@ -30,7 +33,8 @@ def completed_week(today: date | None = None) -> tuple[date, date]:
 
 
 def run_weekly_report() -> int:
-    validate_production_settings(get_settings())
+    settings = get_settings()
+    validate_production_settings(settings)
     db = SessionLocal()
     start, end = completed_week()
     try:
@@ -48,17 +52,35 @@ def run_weekly_report() -> int:
             logger.info("Weekly report %s saved with %d findings", report.id, report.finding_count)
         else:
             logger.warning("Weekly report %s saved as %s: %s", report.id, report.status, report.warning)
-        return 0
     except (ReportRunError, ValueError) as exc:
         db.rollback()
         logger.error("Weekly report for %s to %s failed: %s", start, end, exc)
+        _notify(settings, lambda: weekly_failure_email(start, end, str(exc), settings.app_name, settings.public_base_url))
         return 1
-    except Exception:
+    except Exception as exc:
         db.rollback()
         logger.exception("Weekly report for %s to %s failed unexpectedly", start, end)
+        reason = f"An unexpected error occurred ({type(exc).__name__}). The service logs have the details."
+        _notify(settings, lambda: weekly_failure_email(start, end, reason, settings.app_name, settings.public_base_url))
         return 1
     finally:
         db.close()
+    return 0 if _notify(settings, lambda: weekly_summary_email(report, settings.app_name, settings.public_base_url)) else 1
+
+
+def _notify(settings: Settings, build: Callable[[], Email]) -> bool:
+    """Send an email if email is configured. Returns False only when sending was attempted and failed."""
+    if not email_enabled(settings):
+        logger.info("Email is not configured; no weekly email was sent")
+        return True
+    email = build()
+    try:
+        send_email(settings, email)
+    except EmailError as exc:
+        logger.error("Could not send \"%s\": %s", email.subject, exc)
+        return False
+    logger.info("Sent \"%s\"", email.subject)
+    return True
 
 
 if __name__ == "__main__":
