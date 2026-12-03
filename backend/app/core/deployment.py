@@ -10,7 +10,6 @@ REQUIRED_PRODUCTION_SECRETS = (
     "GOOGLE_CLIENT_ID",
     "GOOGLE_CLIENT_SECRET",
     "GOOGLE_REDIRECT_URI",
-    "OPENAI_API_KEY",
 )
 RAILWAY_WEEKLY_CRON_UTC = "0 5 * * 4"
 
@@ -21,6 +20,8 @@ def validate_production_settings(config: Settings) -> None:
     missing = [name for name in REQUIRED_PRODUCTION_SECRETS if not getattr(config, _setting_name(name))]
     if not config.public_base_url:
         missing.append("PUBLIC_BASE_URL")
+    if config.suggested_actions and not config.openai_api_key:
+        missing.append("OPENAI_API_KEY (needed when SUGGESTED_ACTIONS is on)")
     if missing:
         raise RuntimeError("Missing required production settings: " + ", ".join(missing))
     from app.services.email_sender import email_configuration_problems

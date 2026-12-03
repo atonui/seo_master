@@ -59,8 +59,10 @@ def test_reconnect_required_stops_before_sync(db):
         report_runner.run_report(db, date(2026, 9, 1), date(2026, 9, 28))
 
 
-def _search_report(db, monkeypatch, previous_complete=True, recommendations=lambda findings: []):
+def _search_report(db, monkeypatch, previous_complete=True, recommendations=lambda findings: [], suggested_actions=True):
+    from app.core.config import Settings
     from app.schemas.google import SearchRow
+    monkeypatch.setattr(report_runner, "get_settings", lambda: Settings(suggested_actions=suggested_actions))
     stamp = datetime.now(timezone.utc)
     db.add(GoogleConnection(id=1, owner_email="owner@example.com", encrypted_credentials="x", search_console_site="sc-domain:sparestracker.com"))
     db.commit()
@@ -91,3 +93,22 @@ def test_report_warns_when_some_findings_lack_suggested_actions(db, monkeypatch)
     assert detail.finding_count >= 1
     assert detail.status == "partial"
     assert f"Suggested actions are missing for {detail.finding_count} of {detail.finding_count} findings." in detail.warning
+
+
+def test_suggested_actions_are_off_by_default_and_never_call_the_model(db, monkeypatch):
+    from app.core.config import Settings
+    assert Settings().suggested_actions is False
+    def must_not_run(findings):
+        raise AssertionError("the model must not be called")
+    detail = _search_report(db, monkeypatch, recommendations=must_not_run, suggested_actions=False)
+    assert detail.finding_count >= 1
+    assert detail.recommendations == []
+    assert detail.status == "ready" and detail.warning is None
+
+
+def test_failed_suggested_actions_mark_the_report_partial_when_turned_on(db, monkeypatch):
+    def fail(findings):
+        raise RuntimeError("expired key")
+    detail = _search_report(db, monkeypatch, recommendations=fail)
+    assert detail.status == "partial"
+    assert "Suggested actions are unavailable (RuntimeError)." in detail.warning

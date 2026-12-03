@@ -181,3 +181,32 @@ def test_email_failure_keeps_the_report_and_fails_the_job(monkeypatch, caplog):
     with caplog.at_level("ERROR", logger="app.jobs.weekly_report"):
         assert weekly_report.run_weekly_report() == 1
     assert "HTTP 403" in caplog.text
+
+
+def test_job_logs_every_finding(monkeypatch, caplog):
+    from datetime import datetime, timezone
+    from app.schemas.recommendation import Evidence, Finding
+    from app.schemas.report import ReportDetail
+    finding = Finding(code="technical_not_indexable", title="2 pages marked non-indexable", summary="2 crawled pages are marked non-indexable.", source="crawl",
+                      evidence=[Evidence(id="crawl:technical_not_indexable:count", metric="affected pages", value=2, period="crawl time", source="crawl")])
+    def run(session, start, end):
+        row = SavedReport(start_date=start, end_date=end, status="ready", finding_count=1, source_timestamps={}, data={})
+        session.add(row)
+        session.commit()
+        return ReportDetail(id=row.id, created_at=datetime.now(timezone.utc), date_range=f"{start} to {end}", status="ready", finding_count=1, source_timestamps={}, findings=[finding])
+    _email_job(monkeypatch, run)
+    with caplog.at_level("INFO", logger="app.jobs.weekly_report"):
+        assert weekly_report.run_weekly_report() == 0
+    assert "Finding 1/1 [technical_not_indexable] 2 pages marked non-indexable: 2 crawled pages are marked non-indexable." in caplog.text
+
+
+def test_job_logging_goes_to_stdout():
+    import logging, sys
+    root = logging.getLogger()
+    saved = (root.handlers[:], root.level)
+    try:
+        weekly_report.configure_logging()
+        streams = [getattr(handler, "stream", None) for handler in root.handlers]
+        assert sys.stdout in streams and sys.stderr not in streams
+    finally:
+        root.handlers[:], _ = saved[0], root.setLevel(saved[1])
