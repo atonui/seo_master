@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from app.models.connection import GoogleConnection
 from app.schemas.google import GA4Row
 from app.schemas.metrics import FunnelEventSummary, ReportingSettings
+from app.services.crawl_ignore import parse_stored
 
 
 def _clean_event_name(value: str | None) -> str | None:
@@ -27,12 +28,17 @@ def save_event_mapping(
     connection.cta_event = _clean_event_name(cta_event)
     connection.invite_submit_event = _clean_event_name(invite_submit_event)
     db.commit()
+    return reporting_from_connection(connection)
+
+
+def reporting_from_connection(connection: GoogleConnection) -> ReportingSettings:
     return ReportingSettings(
         site_url=connection.site_url,
         search_console_site=connection.search_console_site,
         ga4_property_id=connection.ga4_property_id,
         cta_event=connection.cta_event,
         invite_submit_event=connection.invite_submit_event,
+        crawl_ignore_paths=parse_stored(connection.crawl_ignore_paths),
     )
 
 

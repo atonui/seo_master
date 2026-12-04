@@ -97,6 +97,21 @@ describe("private dashboard", () => {
     expect(send).toHaveBeenCalledOnce();
   });
 
+  it("loads and saves the pages left out of website checks", async () => {
+    vi.spyOn(api, "properties").mockResolvedValue({ search_console: [], ga4: [], warnings: [] });
+    vi.spyOn(api, "settings").mockResolvedValue({ site_url: null, search_console_site: null, ga4_property_id: null, cta_event: null, invite_submit_event: null, crawl_ignore_paths: ["/forgot-password"] });
+    vi.spyOn(api, "emailSettings").mockResolvedValue({ enabled: false, provider: null, recipient: null });
+    const save = vi.spyOn(api, "saveSettings").mockResolvedValue({ site_url: null, search_console_site: null, ga4_property_id: null, cta_event: null, invite_submit_event: null, crawl_ignore_paths: ["/forgot-password", "/account/*"] });
+    render(<SetupPage status={{ connected: true, reconnect_required: false, search_console_site: null, ga4_property_id: null }} onRefresh={() => {}} onReport={() => {}} />);
+    const field = await screen.findByLabelText(/Pages to leave out of website checks/);
+    await waitFor(() => expect(field).toHaveValue("/forgot-password"));
+    fireEvent.change(field, { target: { value: "/forgot-password\n /account/* \n" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0][0].crawl_ignore_paths).toEqual(["/forgot-password", " /account/* ", ""]);
+    await waitFor(() => expect(field).toHaveValue("/forgot-password\n/account/*"));
+  });
+
   it("explains how to turn email on when it is off", async () => {
     vi.spyOn(api, "properties").mockResolvedValue({ search_console: [], ga4: [], warnings: [] });
     vi.spyOn(api, "settings").mockResolvedValue({ site_url: null, search_console_site: null, ga4_property_id: null, cta_event: null, invite_submit_event: null });

@@ -11,7 +11,8 @@ from app.db import get_db
 from app.models.connection import GoogleConnection
 from app.schemas.metrics import ReportingSettings, ReportingSettingsUpdate
 from app.connectors.site_crawler import validate_site_url
-from app.services.event_mapping import save_event_mapping
+from app.services.crawl_ignore import clean_ignore_paths, to_stored
+from app.services.event_mapping import reporting_from_connection, save_event_mapping
 from app.services.property_selection import validate_property_selection
 
 
@@ -26,13 +27,7 @@ def get_reporting_settings(
     connection = db.get(GoogleConnection, 1)
     if connection is None:
         return ReportingSettings()
-    return ReportingSettings(
-        site_url=connection.site_url,
-        search_console_site=connection.search_console_site,
-        ga4_property_id=connection.ga4_property_id,
-        cta_event=connection.cta_event,
-        invite_submit_event=connection.invite_submit_event,
-    )
+    return reporting_from_connection(connection)
 
 
 @router.put("/reporting", response_model=ReportingSettings)
@@ -56,6 +51,7 @@ def put_reporting_settings(
 
     try:
         connection.site_url = validate_site_url(payload.site_url) if payload.site_url else None
+        connection.crawl_ignore_paths = to_stored(clean_ignore_paths(payload.crawl_ignore_paths))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     connection.search_console_site = payload.search_console_site

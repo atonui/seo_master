@@ -26,6 +26,7 @@ class ReportingSettings(BaseModel):
     ga4_property_id: str | None = None
     cta_event: str | None = None
     invite_submit_event: str | None = None
+    crawl_ignore_paths: list[str] = Field(default_factory=list)
 
 
 class FunnelEventSummary(BaseModel):
@@ -41,3 +42,4 @@ class ReportingSettingsUpdate(BaseModel):
     ga4_property_id: str | None = None
     cta_event: str | None = Field(default=None, max_length=100)
     invite_submit_event: str | None = Field(default=None, max_length=100)
+    crawl_ignore_paths: list[str] = Field(default_factory=list, max_length=50)

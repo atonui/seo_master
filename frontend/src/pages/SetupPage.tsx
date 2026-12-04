@@ -9,10 +9,11 @@ export function SetupPage({ status, onRefresh, onReport }: { status: GoogleStatu
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [ignoreText, setIgnoreText] = useState("");
   const connectInProgress = useRef(false);
   useEffect(() => {
     if (!status?.connected) return;
-    Promise.all([api.properties(), api.settings()]).then(([list, current]) => { setProperties(list); setSettings(current); }).catch((e: Error) => setError(e.message));
+    Promise.all([api.properties(), api.settings()]).then(([list, current]) => { setProperties(list); setSettings(current); setIgnoreText((current.crawl_ignore_paths ?? []).join("\n")); }).catch((e: Error) => setError(e.message));
   }, [status?.connected]);
   const edit = (key: keyof ReportingSettings, value: string) => setSettings((current) => ({ ...current, [key]: value || null }));
   async function connect() {
@@ -24,7 +25,10 @@ export function SetupPage({ status, onRefresh, onReport }: { status: GoogleStatu
   }
   async function save() {
     setBusy(true); setError(""); setSaved(false);
-    try { setSettings(await api.saveSettings(settings)); setSaved(true); onRefresh(); }
+    try {
+      const result = await api.saveSettings({ ...settings, crawl_ignore_paths: ignoreText.split("\n") });
+      setSettings(result); setIgnoreText((result.crawl_ignore_paths ?? []).join("\n")); setSaved(true); onRefresh();
+    }
     catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
@@ -38,6 +42,8 @@ export function SetupPage({ status, onRefresh, onReport }: { status: GoogleStatu
       <label>Search Console property<select value={settings.search_console_site ?? ""} onChange={(e) => edit("search_console_site", e.target.value)}><option value="">Not selected</option>{properties?.search_console.map((item) => <option key={item.site_url} value={item.site_url}>{item.site_url}</option>)}</select></label>
       <label>GA4 property<select value={settings.ga4_property_id ?? ""} onChange={(e) => edit("ga4_property_id", e.target.value)}><option value="">Not selected</option>{properties?.ga4.map((item) => <option key={item.property_id} value={item.property_id}>{item.display_name} · {item.property_id}</option>)}</select></label>
       <div className="form-grid"><label>CTA event name<input value={settings.cta_event ?? ""} placeholder="e.g. cta_click" onChange={(e) => edit("cta_event", e.target.value)} /></label><label>Invitation submission event<input value={settings.invite_submit_event ?? ""} placeholder="e.g. invite_submit" onChange={(e) => edit("invite_submit_event", e.target.value)} /></label></div>
+      <label>Pages to leave out of website checks<textarea value={ignoreText} rows={3} placeholder={"/forgot-password\n/account/*"} onChange={(e) => setIgnoreText(e.target.value)} /></label>
+      <p className="quiet">One path per line. End a path with * to cover everything under it. Use this for pages that are meant to look this way, such as a forgot-password page that should not be indexed.</p>
       <p className="quiet">Until the invitation event is mapped, the agent will show tracking setup as incomplete instead of reporting zero conversions.</p>
       {properties?.warnings.map((warning) => <p className="inline-warning" key={warning}>{warning}</p>)}
       {saved && <p role="status" className="success">Settings saved.</p>}

@@ -6,6 +6,7 @@ from app.schemas.audit import CrawlResult, PageAudit
 from app.schemas.google import GA4Row, SearchRow
 from app.schemas.metrics import ReportingSettings
 from app.schemas.recommendation import Evidence, Finding
+from app.services.crawl_ignore import is_ignored
 
 
 GSC = "Google Search Console"
@@ -73,7 +74,6 @@ def analyze_report(
     previous_search_rows must only be supplied when both periods are complete, because
     declining-page findings compare them directly.
     """
-    del settings  # No conversion finding is emitted until its event is mapped.
     current = _search_stats(search_rows)
     findings: list[Finding] = []
     findings += _low_ctr(current)
@@ -82,7 +82,7 @@ def analyze_report(
     if previous_search_rows:
         findings += _declining_pages(current, _search_stats(previous_search_rows))
     findings += _low_engagement_landing_pages(ga_rows)
-    findings += _crawl_findings(crawl.pages)
+    findings += _crawl_findings([page for page in crawl.pages if not is_ignored(page.url, settings.crawl_ignore_paths)])
     return sorted(findings, key=lambda item: PRIORITY.get(item.code, len(PRIORITY)))
 
 

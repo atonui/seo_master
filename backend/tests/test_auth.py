@@ -208,6 +208,7 @@ def test_reporting_settings_update_properties_and_event_mappings(client: TestCli
         "ga4_property_id": "123456789",
         "cta_event": "cta_click",
         "invite_submit_event": "invite_submit",
+        "crawl_ignore_paths": [" /forgot-password ", "", "/account/*", "/forgot-password"],
     })
 
     assert response.status_code == 200
@@ -217,8 +218,13 @@ def test_reporting_settings_update_properties_and_event_mappings(client: TestCli
         "ga4_property_id": "123456789",
         "cta_event": "cta_click",
         "invite_submit_event": "invite_submit",
+        "crawl_ignore_paths": ["/forgot-password", "/account/*"],
     }
     assert client.get("/api/settings/reporting").json() == response.json()
+
+    bad_ignore = client.put("/api/settings/reporting", json={**response.json(), "crawl_ignore_paths": ["forgot-password"]})
+    assert bad_ignore.status_code == 400 and "must be a path starting with /" in bad_ignore.json()["detail"]
+    assert client.get("/api/settings/reporting").json()["crawl_ignore_paths"] == ["/forgot-password", "/account/*"]
 
     unsafe_site = client.put("/api/settings/reporting", json={
         "site_url": "http://127.0.0.1/admin",
