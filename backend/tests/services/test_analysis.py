@@ -232,3 +232,21 @@ def test_evidence_ids_are_unique_across_a_full_report():
     ids = [item.id for finding in findings for item in finding.evidence]
     assert len(ids) == len(set(ids))
     assert len({finding.code for finding in findings}) >= 8
+
+
+def test_ignored_pages_are_left_out_of_every_crawl_check():
+    pages = [
+        page("/forgot-password", issues=["noindex", "missing_description"], indexable=False),
+        page("/account/settings", issues=["missing_canonical"]),
+        page("/pricing", issues=["missing_description"]),
+    ]
+    findings = analyze_report([], [], crawl(*pages), ReportingSettings(crawl_ignore_paths=["/forgot-password", "/account/*"]))
+    assert [finding.code for finding in findings] == ["technical_missing_description"]
+    assert findings[0].evidence[0].value == 1
+    assert findings[0].evidence[1].label == "https://example.com/pricing"
+
+
+def test_ignoring_pages_does_not_hide_search_findings():
+    rows = [row("brake pads", "/forgot-password", 400, 3, 13.0)]
+    findings = analyze_report(rows, [], crawl(), ReportingSettings(crawl_ignore_paths=["/forgot-password"]))
+    assert [finding.code for finding in findings] == ["search_striking_distance"]

@@ -17,7 +17,7 @@ from app.schemas.recommendation import Finding, Recommendation
 from app.schemas.report import ReportDetail
 from app.services.metric_comparison import compare_periods
 from app.services.metric_normalization import normalize_metrics
-from app.services.event_mapping import map_funnel_events
+from app.services.event_mapping import map_funnel_events, reporting_from_connection
 from app.services.recommendation_generator import generate_recommendations
 from app.services.analysis import analyze_report
 
@@ -71,7 +71,7 @@ def run_report(db: Session, start_date: date | None = None, end_date: date | Non
         raise ReportRunError("Connect the owner Google account first")
     if connection.reconnect_required:
         raise ReportRunError("Google authorization expired; reconnect the account")
-    reporting = ReportingSettings(site_url=connection.site_url, search_console_site=connection.search_console_site, ga4_property_id=connection.ga4_property_id, cta_event=connection.cta_event, invite_submit_event=connection.invite_submit_event)
+    reporting = reporting_from_connection(connection)
     if not (reporting.search_console_site or reporting.ga4_property_id or reporting.site_url):
         raise ReportRunError("Choose at least one report source or website domain in reporting settings")
 
